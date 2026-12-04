@@ -108,7 +108,10 @@ is worse than no briefing.
 
 Muse's own browser handles most web tasks. Some sites block agent
 browsers, so the fallback is a real Chrome on the Mac mini, driven
-over the Chrome DevTools Protocol (CDP):
+over the Chrome DevTools Protocol (CDP). Full code and setup:
+[mini-chrome-cdp](https://github.com/soothslayer/mini-chrome-cdp) —
+launcher, CDP driver script, and the gotchas (localhost-only bind,
+Tailscale-IP-not-hostname, Origin header).
 
 1. Launch a dedicated Chrome profile on the mini with remote debugging
    enabled, bound to localhost only (e.g. port 9222).
