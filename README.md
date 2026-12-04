@@ -53,6 +53,8 @@ are where the work happens.
 - A Muse account, and a Muse Charm (or just the Muse app to start)
 - A 1Password account
 - A BlueBubbles server (see below)
+- Tailscale on the mini and on any machine that needs to reach it
+  (section 6), and an SSH key for the mini (section 7)
 
 No credentials go in this repo. Anywhere you see `<TOKEN>` or
 `<YOUR-...>` below, substitute your own value and keep it out of git.
@@ -131,7 +133,104 @@ via its MCP server. The safe way to set this up:
 Never put a 1Password token, master password, or any credential in
 this repo, in chat logs, or in a screenshot you share.
 
-## 6. The Charm itself
+## 6. Remote access — Tailscale
+
+Everything above assumes your Muse agent can reach the Mac mini from
+wherever it runs. Tailscale is the simple way to do that: a private
+mesh VPN (WireGuard-based) so the mini, your phone, and your agent's
+machine all see each other on a private tailnet, with no ports opened
+to the public internet.
+
+1. Install Tailscale on the Mac mini, on your iPhone, and on any other
+   machine that needs to reach the mini.
+2. Sign in to the same Tailscale account / tailnet on each device.
+3. Confirm the mini is reachable by its tailnet name / IP:
+   `ping <mini-tailnet-name>` or `tailscale status` on the mini.
+4. Keep the services in this guide bound to localhost / tailnet only:
+   - BlueBubbles API: tailnet only, never public.
+   - Chrome CDP (section 4): localhost on the mini, reached over
+     Tailscale or an SSH tunnel — never exposed directly.
+   - If you need to expose a local port tailnet-only, use
+     `tailscale serve` for that port, e.g.
+     `tailscale serve --bg --tcp <port> 127.0.0.1:<port>`.
+     That is tailnet-only by design; it is not a public URL.
+
+Tips:
+
+- Give the mini a stable tailnet name and use that name, not an IP,
+  in your agent config — IPs can change, names don't.
+- Turn on Tailscale's key expiry / device approval settings to taste,
+  and remove devices you no longer use.
+- If a device shows as offline in `tailscale status`, check it is
+  powered on, on Wi-Fi, and signed in — Tailscale can't fix a Mac
+  that is asleep with Wake-on-LAN off.
+
+## 7. SSH keys — passwordless login to the Mac mini
+
+SSH is how you (and the agent, where appropriate) log in to the mini
+and tunnel to services like CDP. Use key auth, not passwords.
+
+### Generate a key (on the machine you connect *from*)
+
+```bash
+ssh-keygen -t ed25519 -C "muse-agent"
+# save to ~/.ssh/id_ed25519 (or a named key, e.g. ~/.ssh/mini_muse)
+# set a passphrase if you want one — the agent should never need
+# a passphrase-less key that can also sudo without limits
+```
+
+Never share, commit, or paste a private key (`id_ed25519`).
+Only the `.pub` file ever leaves the machine that generated it.
+
+### Install the public key on the Mac mini
+
+```bash
+# from your machine, one time:
+ssh-copy-id -i ~/.ssh/id_ed25519.pub <user>@<mini-tailnet-name>
+
+# or manually, on the mini:
+mkdir -p ~/.ssh && chmod 700 ~/.ssh
+cat >> ~/.ssh/authorized_keys  # paste the .pub line, then Ctrl-D
+chmod 600 ~/.ssh/authorized_keys
+```
+
+### Test it, then lock SSH down
+
+```bash
+ssh <user>@<mini-tailnet-name>   # should log in without a password prompt
+```
+
+On the mini, in `/etc/ssh/sshd_config` (macOS: enable Remote Login
+in Settings → General → Sharing, then edit the config if you want
+stricter settings):
+
+- `PasswordAuthentication no`
+- `PubkeyAuthentication yes`
+- `PermitRootLogin no`
+
+Restart the SSH service / toggle Remote Login off and on after editing.
+
+### A handy `~/.ssh/config` entry (on the connecting machine)
+
+```
+Host mini
+  HostName <mini-tailnet-name>
+  User <user>
+  IdentityFile ~/.ssh/id_ed25519
+```
+
+Then `ssh mini` just works, and tunnels are one flag away:
+
+```bash
+# forward the mini's local CDP port (9222) to your machine:
+ssh -L 9222:127.0.0.1:9222 mini
+```
+
+Keep the private key in `~/.ssh/` with `chmod 600`, back it up
+somewhere safe (e.g. 1Password, as a secure note — not in this repo),
+and revoke / replace it if a machine that held it is lost.
+
+## 8. The Charm itself
 
 1. Set the Charm up in the Muse app, on Wi-Fi.
 2. If it offers a cellular plan during setup, **skip it** unless you
@@ -165,6 +264,8 @@ only until you are sure about the cellular plan (see section 6).
 | A site blocks Muse's browser | Try the Mac mini Chrome fallback (section 4) |
 | Login won't fill | Is the login in the scoped "Agent Logins" vault? Service account still valid? |
 | Charm shows cellular as active | Stop, don't reset yet — check the plan status in the app first |
+| Can't reach the mini | `tailscale status` on both ends, is the mini awake / on Wi-Fi? |
+| SSH asks for a password | Public key not in `~/.ssh/authorized_keys`, or permissions wrong (700 on `.ssh`, 600 on `authorized_keys` and the private key) |
 
 ## Disclaimer
 
