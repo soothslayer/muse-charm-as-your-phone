@@ -8,8 +8,8 @@ This is a *guide*, not a turnkey installer. Every home setup is different,
 and the pieces below are glued together with your own accounts, so read
 each section before you copy it.
 
-> **Status:** phone calls are the one thing not solved here yet.
-> Everything else below is what I actually use day to day.
+> **Status:** most of this is in daily use. Phone control — including
+> calls — goes through OpenLolo (section 8), which is the newest piece.
 
 ## What this does
 
@@ -23,10 +23,10 @@ each section before you copy it.
 
 ## What it doesn't do (yet)
 
-- Phone calls. The Charm can make calls in some setups, but a full
-  phone-replacement calling flow is not part of this guide.
-- Anything that needs your phone's screen. The iPhone-control fallback
-  is an idea, not a finished piece.
+- Phone calls *without* the OpenLolo box. The Charm on its own
+  doesn't replace the Phone app — see section 8 for the path that
+  does work.
+- Anything that needs your phone's screen, except through OpenLolo.
 
 ## Architecture
 
@@ -41,6 +41,7 @@ Muse agent (your Muse — desktop / mobile / web, all in sync)
         +-- Muse's own browser            -->  web tasks
         +-- Chrome on Mac mini (CDP)      -->  web fallback when blocked
         +-- 1Password MCP                 -->  fill logins, scoped vault only
+        +-- OpenLolo box (Raspberry Pi)   -->  see / tap the iPhone screen
 ```
 
 The Charm is the microphone and speaker. The agent and the Mac mini
@@ -55,6 +56,9 @@ are where the work happens.
 - A BlueBubbles server (see below)
 - Tailscale on the mini and on any machine that needs to reach it
   (section 6), and an SSH key for the mini (section 7)
+- A Raspberry Pi running OpenLolo, if you want phone control
+  (section 8) — a Pi 4/5-class ARM64 box, Debian 13 / 64-bit
+  Raspberry Pi OS, on your home network
 
 No credentials go in this repo. Anywhere you see `<TOKEN>` or
 `<YOUR-...>` below, substitute your own value and keep it out of git.
@@ -230,7 +234,67 @@ Keep the private key in `~/.ssh/` with `chmod 600`, back it up
 somewhere safe (e.g. 1Password, as a secure note — not in this repo),
 and revoke / replace it if a machine that held it is lost.
 
-## 8. The Charm itself
+## 8. Controlling the phone — OpenLolo
+
+This is the last-resort / phone-replacement piece: when a task
+genuinely needs the iPhone screen — an app with no API, a tap-only
+flow, or a phone call — the agent drives the phone itself through
+[OpenLolo](https://openlolo.com/) (open source, `sparkyideainc/openlolo`).
+
+OpenLolo is a small ARM64 Linux box (a Raspberry Pi in my case) that
+binds to **one** iPhone and exposes it as an MCP server: the agent
+can see the screen (screenshots), tap, type, press hardware buttons,
+and read device info. No jailbreak, no configuration profile, no
+recurring developer-certificate renewal.
+
+### Pairing
+
+1. Get a LoloBox, or build your own from a Raspberry Pi-class board
+   (Debian 13 ARM64 / 64-bit Raspberry Pi OS — check the current
+   OpenLolo docs for the supported list, and for the iOS version
+   required; current docs ask for iOS 26+).
+2. Plug the iPhone into the box with a USB-C cable, tap **Trust**,
+   and turn on **Developer Mode** on the iPhone. Pairing takes
+   about 5 minutes.
+3. After pairing, the box can also control the phone over Wi-Fi —
+   no cable needed day to day — as long as the phone is on home
+   Wi-Fi and awake. The first wireless link can ask for a Wi-Fi
+   pairing step.
+
+### Connecting your AI
+
+1. Add the box to your Muse agent as an MCP server.
+2. Approve that MCP client on the box page. Every client needs
+   owner approval, and you can pause or revoke it anytime.
+3. Start with screen-reading only: ask the agent to screenshot
+   and describe what's on screen before you let it tap anything.
+
+### What it can do
+
+- Open apps and drive them the way you would — tap, swipe, type.
+- **Phone calls:** open the Phone app and dial by driving the
+  screen taps, the same as tapping the number yourself. That is
+  how calls work in this setup — the Charm asks, the agent tells
+  OpenLolo to open Phone and dial, and you talk hands-free.
+- Anything else that only exists as an iPhone app.
+
+### Limits — read these first
+
+- **The phone must be unlocked first.** iOS blocks control on a
+  locked phone, and OpenLolo cannot unlock it by itself. The phone
+  has to be trusted, awake, and unlocked before the agent can
+  drive it.
+- **Home Wi-Fi only, and awake.** Control drops if the phone
+  leaves home Wi-Fi or goes to sleep. This is a at-home piece,
+  not a take-the-phone-away piece.
+- **One iPhone per box.** Multi-device operation is outside
+  OpenLolo's stated model — one box, one phone.
+- **Owner approval is the gate.** Every MCP client must be
+  approved on the box page. That is a feature: it stops a runaway
+  agent from tapping around your phone unattended. Keep it that way,
+  and keep the box on your home network / tailnet only.
+
+## 9. The Charm itself
 
 1. Set the Charm up in the Muse app, on Wi-Fi.
 2. If it offers a cellular plan during setup, **skip it** unless you
@@ -254,7 +318,7 @@ being talked through their day hands-free — e.g. an older relative:
 Memory, reminders, and a calm voice that can recall what was said
 before are the point here, not automation for its own sake. Set the
 Charm up under *their* account if it is theirs, and test on Wi-Fi
-only until you are sure about the cellular plan (see section 6).
+only until you are sure about the cellular plan (see section 9).
 
 ## Troubleshooting
 
@@ -266,6 +330,8 @@ only until you are sure about the cellular plan (see section 6).
 | Charm shows cellular as active | Stop, don't reset yet — check the plan status in the app first |
 | Can't reach the mini | `tailscale status` on both ends, is the mini awake / on Wi-Fi? |
 | SSH asks for a password | Public key not in `~/.ssh/authorized_keys`, or permissions wrong (700 on `.ssh`, 600 on `authorized_keys` and the private key) |
+| OpenLolo can't control the phone | Phone locked / asleep, or off home Wi-Fi? Unlock it first, wake it, and check it's on the same Wi-Fi as the box |
+| OpenLolo pairing fails | iOS version below what current docs require? Developer Mode on? Tap Trust again with the USB-C cable plugged in |
 
 ## Disclaimer
 
